@@ -187,6 +187,7 @@ describe("Sidebar", () => {
     // Inbox now lives inside the Work section (not the top ungrouped block).
     expect(primaryNavText).not.toContain("Inbox");
     expect(workText).toContain("Inbox");
+    expect(primaryNavText).not.toContain("Plugin slot outlet");
 
     flushSync(() => {
       root.unmount();
