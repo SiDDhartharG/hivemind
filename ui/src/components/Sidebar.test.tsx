@@ -98,20 +98,6 @@ vi.mock("./SidebarCompanyMenu", () => ({
   SidebarCompanyMenu: () => <div>Company menu</div>,
 }));
 
-vi.mock("./SidebarAgents", () => ({
-  SidebarAgents: ({ streamlined }: { streamlined?: boolean }) => (
-    <div data-testid="sidebar-agents" data-streamlined={String(streamlined)} />
-  ),
-}));
-
-vi.mock("./SidebarProjects", () => ({
-  SidebarProjects: () => <div data-testid="sidebar-projects">Projects collapsible</div>,
-}));
-
-vi.mock("./SidebarStarredProjects", () => ({
-  SidebarStarredProjects: () => <div data-testid="sidebar-starred-projects" />,
-}));
-
 async function flushReact() {
   for (let index = 0; index < 5; index += 1) {
     await Promise.resolve();
@@ -159,23 +145,6 @@ describe("Sidebar", () => {
     vi.clearAllMocks();
   });
 
-  it("shows Search as a nav item instead of a header icon", async () => {
-    // The header's spare width goes to the workspace name (which otherwise
-    // truncates at ~78px), so search lives in the nav list — still
-    // exactly one pointer affordance, just relocated.
-    mockInstanceSettingsApi.getExperimental.mockResolvedValue({ enableIsolatedWorkspaces: false });
-    const root = await renderSidebar();
-
-    expect(container.querySelector('a[aria-label="Open search"]')).toBeNull();
-    const navSearchLink = [...container.querySelectorAll("nav a")]
-      .find((anchor) => anchor.textContent?.trim() === "Search");
-    expect(navSearchLink?.getAttribute("href")).toBe("/search");
-
-    flushSync(() => {
-      root.unmount();
-    });
-  });
-
   it("renders plugin sidebar launchers inside the Work section", async () => {
     mockInstanceSettingsApi.getExperimental.mockResolvedValue({
       enableIsolatedWorkspaces: false,
@@ -201,73 +170,6 @@ describe("Sidebar", () => {
     });
   });
 
-  it("streamlined (flag ON): keeps Task wording, top-level Projects link, no per-project collapsible", async () => {
-    mockInstanceSettingsApi.getExperimental.mockResolvedValue({
-      enableIsolatedWorkspaces: false,
-      enableStreamlinedLeftNavigation: true,
-    });
-    const root = await renderSidebar();
-
-    expect(container.textContent).toContain("New Task");
-    expect(container.textContent).not.toContain("New Issue");
-
-    const navLabels = [...container.querySelectorAll("nav a")].map((a) => a.textContent?.trim());
-    expect(navLabels).toContain("Tasks");
-    expect(navLabels).not.toContain("Issues");
-
-    const projectsLink = [...container.querySelectorAll("nav a")].find((a) => a.textContent?.trim() === "Projects");
-    expect(projectsLink?.getAttribute("href")).toBe("/projects");
-
-    expect(container.querySelector('[data-testid="sidebar-projects"]')).toBeNull();
-    expect(
-      container.querySelector('[data-testid="sidebar-agents"]')?.getAttribute("data-streamlined"),
-    ).toBe("true");
-
-    flushSync(() => {
-      root.unmount();
-    });
-  });
-
-  it("defaults to streamlined navigation while experimental settings are loading", async () => {
-    mockInstanceSettingsApi.getExperimental.mockImplementation(() => new Promise(() => {}));
-    const root = await renderSidebar();
-
-    const navLabels = [...container.querySelectorAll("nav a")].map((a) => a.textContent?.trim());
-    expect(navLabels).toContain("Projects");
-    expect(container.querySelector('[data-testid="sidebar-projects"]')).toBeNull();
-    expect(
-      container.querySelector('[data-testid="sidebar-agents"]')?.getAttribute("data-streamlined"),
-    ).toBe("true");
-
-    flushSync(() => {
-      root.unmount();
-    });
-  });
-
-  it("streamlined is now standard: a stale enableStreamlinedLeftNavigation=false opt-out is ignored", async () => {
-    // PAP-12472 retired the experimental opt-out; the streamlined sidebar is the
-    // only path, so an old `false` setting no longer restores classic mode.
-    mockInstanceSettingsApi.getExperimental.mockResolvedValue({
-      enableIsolatedWorkspaces: false,
-      enableStreamlinedLeftNavigation: false,
-    });
-    const root = await renderSidebar();
-
-    const navLabels = [...container.querySelectorAll("nav a")].map((a) => a.textContent?.trim());
-    expect(navLabels).toContain("Tasks");
-    // Top-level Projects link + starred children stay, per-project collapsible gone.
-    expect(navLabels).toContain("Projects");
-    expect(container.querySelector('[data-testid="sidebar-projects"]')).toBeNull();
-    expect(container.querySelector('[data-testid="sidebar-starred-projects"]')).not.toBeNull();
-    expect(
-      container.querySelector('[data-testid="sidebar-agents"]')?.getAttribute("data-streamlined"),
-    ).toBe("true");
-
-    flushSync(() => {
-      root.unmount();
-    });
-  });
-
   it("renders plugin sidebar slots in Work below Workspaces", async () => {
     mockInstanceSettingsApi.getExperimental.mockResolvedValue({ enableIsolatedWorkspaces: true });
     const root = await renderSidebar();
@@ -282,8 +184,9 @@ describe("Sidebar", () => {
     expect(workText.indexOf("Workspaces")).toBeLessThan(workText.indexOf("Plugin slot outlet"));
 
     const primaryNavText = container.querySelector("nav > div:first-child")?.textContent ?? "";
-    expect(primaryNavText).toContain("Inbox");
-    expect(primaryNavText).not.toContain("Plugin slot outlet");
+    // Inbox now lives inside the Work section (not the top ungrouped block).
+    expect(primaryNavText).not.toContain("Inbox");
+    expect(workText).toContain("Inbox");
 
     flushSync(() => {
       root.unmount();
@@ -336,31 +239,6 @@ describe("Sidebar", () => {
     });
   });
 
-  it("shows Skills directly below Artifacts in Work", async () => {
-    mockInstanceSettingsApi.getExperimental.mockResolvedValue({ enableIsolatedWorkspaces: false });
-    const root = await renderSidebar();
-
-    const artifactsLink = [...container.querySelectorAll("a")].find(
-      (anchor) => anchor.textContent === "Artifacts",
-    );
-    expect(artifactsLink?.getAttribute("href")).toBe("/artifacts");
-
-    const navText = container.querySelector("nav")?.textContent ?? "";
-    expect(navText).toContain("Artifacts");
-    expect(navText).toContain("Skills");
-    expect(navText.indexOf("Artifacts")).toBeLessThan(navText.indexOf("Skills"));
-
-    const sections = [...container.querySelectorAll("nav > div")];
-    const workSection = sections.find((section) => section.textContent?.startsWith("Work"));
-    const companySection = sections.find((section) => section.textContent?.startsWith("Company"));
-    expect(workSection?.textContent).toContain("Skills");
-    expect(companySection?.textContent).not.toContain("Skills");
-
-    flushSync(() => {
-      root.unmount();
-    });
-  });
-
   it("hides the Goals nav item by default", async () => {
     mockInstanceSettingsApi.getExperimental.mockResolvedValue({
       enableIsolatedWorkspaces: false,
@@ -398,25 +276,7 @@ describe("Sidebar", () => {
     expect(link?.getAttribute("href")).toBe("/goals");
 
     const navText = container.querySelector("nav")?.textContent ?? "";
-    expect(navText.indexOf("Goals")).toBeLessThan(navText.indexOf("Artifacts"));
-
-    flushSync(() => {
-      root.unmount();
-    });
-  });
-
-  it("places Timeline in the Company section", async () => {
-    mockInstanceSettingsApi.getExperimental.mockResolvedValue({ enableIsolatedWorkspaces: false });
-    const root = await renderSidebar();
-
-    const sections = [...container.querySelectorAll("nav > div")];
-    const workSection = sections.find((section) => section.textContent?.startsWith("Work"));
-    const companySection = sections.find((section) => section.textContent?.startsWith("Company"));
-    expect(workSection?.textContent).not.toContain("Timeline");
-    expect(companySection?.textContent).toContain("Timeline");
-
-    const timelineLink = [...container.querySelectorAll("a")].find((anchor) => anchor.textContent === "Timeline");
-    expect(timelineLink?.getAttribute("href")).toBe("/timeline");
+    expect(navText).toContain("Goals");
 
     flushSync(() => {
       root.unmount();
@@ -585,12 +445,10 @@ describe("Sidebar", () => {
     expect(container.querySelector('button[aria-label="Expand sidebar"]')).toBeNull();
     // The company menu (company switcher / logo) is still present in the rail.
     expect(container.textContent).toContain("Company menu");
-    // Search survives the rail as an icon-only nav item — the old
-    // header icon was dropped entirely here, leaving the rail with no visible
-    // search affordance.
-    const railSearchLink = [...container.querySelectorAll("nav a")]
-      .find((anchor) => anchor.getAttribute("href") === "/search");
-    expect(railSearchLink).toBeTruthy();
+    // Inbox survives the rail as an icon-only nav item.
+    const railInboxLink = [...container.querySelectorAll("nav a")]
+      .find((anchor) => anchor.getAttribute("href") === "/inbox");
+    expect(railInboxLink).toBeTruthy();
 
     flushSync(() => {
       root.unmount();
@@ -625,6 +483,65 @@ describe("Sidebar", () => {
 
     expect(container.querySelector('button[aria-label="Collapse sidebar"]')).toBeNull();
     expect(container.querySelector('button[aria-label="Keep sidebar expanded"]')).toBeNull();
+
+    flushSync(() => {
+      root.unmount();
+    });
+  });
+
+  it("renders the trimmed default navigation structure", async () => {
+    mockInstanceSettingsApi.getExperimental.mockResolvedValue({});
+    const root = await renderSidebar();
+
+    const navLinks = [...container.querySelectorAll("nav a")];
+    const linkHref = (label: string) =>
+      navLinks.find((a) => a.textContent?.trim() === label)?.getAttribute("href");
+
+    expect(container.textContent).toContain("New Task");
+    expect(linkHref("Inbox")).toBe("/inbox");
+    expect(linkHref("Tasks")).toBe("/issues");
+    expect(linkHref("Agents")).toBe("/agents/all");
+    expect(linkHref("Agents Tools")).toBe("/skills");
+    expect(linkHref("Org")).toBe("/org");
+    expect(linkHref("Settings")).toBe("/company/settings");
+
+    const sections = [...container.querySelectorAll("nav > div")];
+    const workSection = sections.find((section) => section.textContent?.startsWith("Work"));
+    const workforceSection = sections.find((section) => section.textContent?.startsWith("Workforce"));
+    const companySection = sections.find((section) => section.textContent?.startsWith("Company"));
+    expect(workSection?.textContent).toContain("Inbox");
+    expect(workSection?.textContent).toContain("Tasks");
+    expect(workforceSection?.textContent).toContain("Agents");
+    expect(workforceSection?.textContent).toContain("Agents Tools");
+    expect(companySection?.textContent).toContain("Org");
+    expect(companySection?.textContent).toContain("Settings");
+
+    flushSync(() => {
+      root.unmount();
+    });
+  });
+
+  it("does not render Search, Dashboard, Routines, Artifacts, Projects, Timeline, Costs, or Activity", async () => {
+    mockInstanceSettingsApi.getExperimental.mockResolvedValue({});
+    const root = await renderSidebar();
+
+    const navLabels = [...container.querySelectorAll("nav a")].map((a) => a.textContent?.trim());
+    for (const removed of ["Search", "Dashboard", "Routines", "Artifacts", "Projects", "Timeline", "Costs", "Activity"]) {
+      expect(navLabels).not.toContain(removed);
+    }
+
+    flushSync(() => {
+      root.unmount();
+    });
+  });
+
+  it("does not render the SidebarAgents component", async () => {
+    mockInstanceSettingsApi.getExperimental.mockResolvedValue({});
+    const root = await renderSidebar();
+
+    expect(container.querySelector('[data-testid="sidebar-agents"]')).toBeNull();
+    expect(container.querySelector('[data-testid="sidebar-projects"]')).toBeNull();
+    expect(container.querySelector('[data-testid="sidebar-starred-projects"]')).toBeNull();
 
     flushSync(() => {
       root.unmount();
